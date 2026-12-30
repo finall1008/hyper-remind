@@ -28,16 +28,16 @@ object DurationParser {
 
     /**
      * Computes event span in milliseconds from CalendarContract fields:
-     * - If dtEnd is present and >= dtStart: dtEnd - dtStart
-     * - Else if duration is parseable (recurring events): parsed duration
+     * - If RFC 2445 duration is present and parseable (standard for recurring events): parsed duration
+     * - Else if dtEnd is present and > 0: dtEnd - dtStart
      * - Else (point-in-time event with no end): 0L
      */
     fun computeEventSpanMillis(dtStart: Long, dtEnd: Long?, duration: String?): Long {
+        val parsed = parseToMillis(duration)
+        if (parsed != null) return parsed.coerceAtLeast(0L)
         if (dtEnd != null && dtEnd > 0L) {
             return (dtEnd - dtStart).coerceAtLeast(0L)
         }
-        val parsed = parseToMillis(duration)
-        if (parsed != null) return parsed.coerceAtLeast(0L)
         return 0L
     }
 }

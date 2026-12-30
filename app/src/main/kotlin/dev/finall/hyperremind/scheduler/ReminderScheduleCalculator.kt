@@ -3,8 +3,7 @@ package dev.finall.hyperremind.scheduler
 import dev.finall.hyperremind.model.ReminderItem
 import dev.finall.hyperremind.model.ReminderState
 import dev.finall.hyperremind.model.RepeatRule
-import java.time.DayOfWeek
-import java.time.Instant
+import dev.finall.hyperremind.util.RruleHelper
 import java.time.ZoneId
 
 data class WakeupPlan(
@@ -32,28 +31,14 @@ object ReminderScheduleCalculator {
         rule: RepeatRule,
         nowMs: Long,
         zoneId: ZoneId = ZoneId.systemDefault(),
-    ): Long? {
-        if (rule == RepeatRule.NONE) return null
-        var zdt = Instant.ofEpochMilli(currentDueAt).atZone(zoneId)
-        var guard = 0
-        do {
-            zdt = when (rule) {
-                RepeatRule.NONE -> return null
-                RepeatRule.DAILY -> zdt.plusDays(1)
-                RepeatRule.WEEKDAYS -> {
-                    var next = zdt.plusDays(1)
-                    while (next.dayOfWeek == DayOfWeek.SATURDAY || next.dayOfWeek == DayOfWeek.SUNDAY) {
-                        next = next.plusDays(1)
-                    }
-                    next
-                }
-                RepeatRule.WEEKLY -> zdt.plusWeeks(1)
-                RepeatRule.MONTHLY -> zdt.plusMonths(1)
-            }
-            guard++
-        } while (zdt.toInstant().toEpochMilli() <= nowMs && guard < 1000)
-        return zdt.toInstant().toEpochMilli()
-    }
+        repeatRrule: String = "",
+    ): Long? = RruleHelper.nextOccurrence(
+        currentDueAt = currentDueAt,
+        rule = rule,
+        rrule = repeatRrule,
+        nowMs = nowMs,
+        zoneId = zoneId,
+    )
 
     fun evaluate(
         activeItems: List<ReminderItem>,

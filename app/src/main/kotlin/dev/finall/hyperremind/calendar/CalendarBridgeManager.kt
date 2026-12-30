@@ -25,6 +25,9 @@ import dev.finall.hyperremind.model.CalendarReminderSpec
 import dev.finall.hyperremind.model.ReminderItem
 import dev.finall.hyperremind.model.ReminderSource
 import dev.finall.hyperremind.scheduler.ReminderEngine
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -241,14 +244,16 @@ class CalendarBridgeManager(
                 }
             }
 
+            val reuseReminderId = existing?.importedReminderId?.takeIf { repository.getById(it) != null } ?: 0L
             val reminder = engine.saveReminder(
                 ReminderItem(
-                    id = existing?.importedReminderId ?: 0L,
+                    id = reuseReminderId,
                     title = raw.title.ifBlank { "日历提醒" },
                     note = noteText,
                     dueAt = classified.dueAt,
                     countdownLeadMinutes = classified.countdownLeadMinutes,
                     repeatRule = classified.repeatRule,
+                    repeatRrule = classified.repeatRrule,
                     source = ReminderSource.CALENDAR,
                     sourceCalendarEventId = raw.eventId,
                     sourceCalendarHadAlarm = classified.hadAlarm,
@@ -261,7 +266,8 @@ class CalendarBridgeManager(
             Log.i(
                 TAG,
                 "Bridged calendar eventId=${raw.eventId} title='${raw.title}' hadAlarm=${classified.hadAlarm} " +
-                    "countdown=${classified.countdownLeadMinutes}m deletedReminders=$deletedRows -> reminderId=${reminder.id}",
+                    "countdown=${classified.countdownLeadMinutes}m repeat=${classified.repeatRule} " +
+                    "rrule='${classified.repeatRrule}' deletedReminders=$deletedRows -> reminderId=${reminder.id}",
             )
 
             repository.upsertBridgeRecord(
@@ -270,13 +276,15 @@ class CalendarBridgeManager(
                     calendarId = raw.calendarId,
                     calendarName = raw.calendarName,
                     eventTitle = raw.title.ifBlank { "日历提醒" },
-                    eventDtStart = raw.nextOccurrenceStart,
+                    eventDtStart = classified.displayStartAt,
                     eventSpanMinutes = classified.eventSpanMinutes,
                     eventSignature = classified.signature,
                     importedReminderId = reminder.id,
                     originalReminders = raw.reminders,
                     hadAlarm = classified.hadAlarm,
                     detectedCountdownMinutes = classified.countdownLeadMinutes,
+                    repeatRule = classified.repeatRule,
+                    repeatRrule = classified.repeatRrule,
                     status = BridgeStatus.IMPORTED,
                     handledAt = nowMs,
                 ),
@@ -362,11 +370,15 @@ class CalendarBridgeManager(
             CalendarContract.Events.DURATION,
             CalendarContract.Events.ALL_DAY,
             CalendarContract.Events.RRULE,
+            CalendarContract.Events.RDATE,
             CalendarContract.Events.HAS_ALARM,
         )
         val selection = "${CalendarContract.Events.DELETED} = 0 AND ${CalendarContract.Events.HAS_ALARM} = 1 " +
-            "AND (${CalendarContract.Events.DTSTART} >= ? OR ${CalendarContract.Events.RRULE} IS NOT NULL)"
-        val selectionArgs = arrayOf(windowStart.toString())
+            "AND (${CalendarContract.Events.DTSTART} >= ? " +
+            "OR (${CalendarContract.Events.RRULE} IS NOT NULL AND ${CalendarContract.Events.RRULE} != '') " +
+            "OR (${CalendarContract.Events.RDATE} IS NOT NULL AND ${CalendarContract.Events.RDATE} != ''))"
+        // Include 24h slack in SQL window so all-day events stored as UTC midnight for today are never missed.
+        val selectionArgs = arrayOf((windowStart - 24L * 3600_000L).toString())
 
         data class EventRow(
             val id: Long,
@@ -379,6 +391,7 @@ class CalendarBridgeManager(
             val duration: String?,
             val allDay: Boolean,
             val rrule: String?,
+            val rdate: String?,
         )
 
         val rows = mutableListOf<EventRow>()
@@ -394,8 +407,9 @@ class CalendarBridgeManager(
                     val dtEnd = if (c.isNull(6)) null else c.getLong(6)
                     val dtStart = c.getLong(5)
                     val rrule = c.getString(9)
+                    val rdate = c.getString(10)
                     // Skip far-future non-recurring events beyond 60 days
-                    if (rrule.isNullOrBlank() && dtStart > windowEnd) continue
+                    if (rrule.isNullOrBlank() && rdate.isNullOrBlank() && dtStart > windowEnd) continue
                     rows.add(
                         EventRow(
                             id = c.getLong(0),
@@ -408,6 +422,7 @@ class CalendarBridgeManager(
                             duration = c.getString(7),
                             allDay = c.getInt(8) != 0,
                             rrule = rrule,
+                            rdate = rdate,
                         ),
                     )
                 }
@@ -420,12 +435,21 @@ class CalendarBridgeManager(
         val remindersByEvent = queryRemindersForEvents(eventIds)
         val agendaInfoByEvent = queryXiaomiAgendaInfoForEvents(eventIds)
 
+        val todayUtcStart = Instant.ofEpochMilli(nowMs)
+            .atZone(ZoneId.systemDefault())
+            .toLocalDate()
+            .atStartOfDay(ZoneOffset.UTC)
+            .toInstant()
+            .toEpochMilli()
+
         return rows.mapNotNull { row ->
             val reminders = remindersByEvent[row.id].orEmpty()
             if (reminders.isEmpty()) return@mapNotNull null
 
-            val nextStart = if (!row.rrule.isNullOrBlank() && row.dtStart < nowMs - 5L * 60_000L) {
-                findNextRecurringInstanceStart(row.id, nowMs - 5L * 60_000L, nowMs + 30L * 86400_000L)
+            val minStart = if (row.allDay) todayUtcStart else nowMs - 5L * 60_000L
+            val isRecurring = !row.rrule.isNullOrBlank() || !row.rdate.isNullOrBlank()
+            val nextStart = if (isRecurring && row.dtStart < minStart) {
+                findNextRecurringInstanceStart(row.id, minStart, minStart + 370L * 86400_000L)
                     ?: return@mapNotNull null
             } else {
                 row.dtStart
@@ -517,8 +541,8 @@ class CalendarBridgeManager(
             context.contentResolver.query(
                 uri,
                 arrayOf(CalendarContract.Instances.BEGIN),
-                "${CalendarContract.Instances.EVENT_ID} = ?",
-                arrayOf(eventId.toString()),
+                "${CalendarContract.Instances.EVENT_ID} = ? AND ${CalendarContract.Instances.BEGIN} >= ?",
+                arrayOf(eventId.toString(), rangeStart.toString()),
                 "${CalendarContract.Instances.BEGIN} ASC",
             )?.use { c ->
                 if (c.moveToFirst()) c.getLong(0) else null

@@ -49,7 +49,7 @@ class SettingsStore(context: Context) {
             snooze1Minutes = prefs.getInt(KEY_SNOOZE_1, 5),
             snooze2Minutes = prefs.getInt(KEY_SNOOZE_2, 30),
             calendarBridgeEnabled = prefs.getBoolean(KEY_CAL_ENABLED, true),
-            calendarMaxSpanMinutes = prefs.getInt(KEY_CAL_MAX_SPAN, 15),
+            calendarMaxSpanMinutes = prefs.getInt(KEY_CAL_MAX_SPAN, 60),
             calendarIncludeAllDay = prefs.getBoolean(KEY_CAL_ALL_DAY, false),
             calendarAllowedIds = allowedIds,
             calendarCountdownMaxLeadMinutes = prefs.getInt(KEY_CAL_COUNTDOWN_MAX, 60),

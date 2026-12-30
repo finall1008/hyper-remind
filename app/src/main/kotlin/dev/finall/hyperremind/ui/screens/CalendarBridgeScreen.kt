@@ -30,11 +30,14 @@ import com.aritxonly.teak.common.settings.TeakSettingsDropdownRow
 import com.aritxonly.teak.common.settings.TeakSettingsPage
 import com.aritxonly.teak.common.settings.TeakSettingsSwitchRow
 import com.aritxonly.teak.common.settings.TeakSettingsValueRow
+import dev.finall.hyperremind.calendar.CalendarEventClassifier
 import dev.finall.hyperremind.model.AppSettings
 import dev.finall.hyperremind.model.BridgeStatus
 import dev.finall.hyperremind.model.CalendarAccountInfo
 import dev.finall.hyperremind.model.CalendarBridgeRecord
+import dev.finall.hyperremind.model.RepeatRule
 import dev.finall.hyperremind.ui.RemindAccent
+import dev.finall.hyperremind.util.RruleHelper
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -163,6 +166,7 @@ fun CalendarBridgeScreen(
                     val spanIdx = SPAN_OPTIONS.indexOf(settings.calendarMaxSpanMinutes).let { if (it >= 0) it else spanLabels.lastIndex }
                     TeakSettingsDropdownRow(
                         title = "短日程时长阈值",
+                        description = "超级小爱创建的日程默认跨度为 60 分钟，建议保持 ≥ 60 分钟",
                         options = spanLabels,
                         selected = spanIdx,
                         closedValue = spanDisplay,
@@ -176,6 +180,7 @@ fun CalendarBridgeScreen(
                     )
                     TeakSettingsSwitchRow(
                         title = "包含全天事件",
+                        description = "接管带提醒的全天日程（如对小爱说「每天提醒我喝水」未指定几点时生成的全天提醒）",
                         checked = settings.calendarIncludeAllDay,
                         onCheckedChange = { onUpdateSettings(settings.copy(calendarIncludeAllDay = it)) },
                     )
@@ -247,7 +252,16 @@ private fun BridgeRecordRow(
     val startStr = Instant.ofEpochMilli(record.eventDtStart).atZone(zone).format(BRIDGE_TIME_FMT)
     val badges = buildList {
         add(startStr)
-        add(if (record.eventSpanMinutes == 0) "点状事件" else "跨度${record.eventSpanMinutes}分")
+        add(
+            when {
+                record.eventSpanMinutes == CalendarEventClassifier.ALL_DAY_SPAN_SENTINEL -> "全天"
+                record.eventSpanMinutes == 0 -> "点状事件"
+                else -> "跨度${record.eventSpanMinutes}分"
+            },
+        )
+        if (record.repeatRule != RepeatRule.NONE) {
+            add(RruleHelper.formatLabel(record.repeatRule, record.repeatRrule))
+        }
         if (record.hadAlarm) add("已静默原闹钟")
         if (record.detectedCountdownMinutes > 0) add("倒计时${record.detectedCountdownMinutes}分")
         add(record.calendarName)

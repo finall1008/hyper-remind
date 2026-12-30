@@ -21,6 +21,7 @@ enum class RepeatRule(val label: String) {
     WEEKDAYS("工作日"),
     WEEKLY("每周"),
     MONTHLY("每月"),
+    YEARLY("每年"),
 }
 
 enum class IslandProtocolMode(val label: String, val summary: String) {
@@ -65,6 +66,7 @@ data class ReminderItem(
     val countdownLeadMinutes: Int = 0,
     val countdownDismissedForCycle: Boolean = false,
     val repeatRule: RepeatRule = RepeatRule.NONE,
+    val repeatRrule: String = "",
     val state: ReminderState = ReminderState.SCHEDULED,
     val source: ReminderSource = ReminderSource.MANUAL,
     val sourceCalendarEventId: Long? = null,
@@ -109,6 +111,8 @@ data class CalendarBridgeRecord(
     val originalReminders: List<CalendarReminderSpec>,
     val hadAlarm: Boolean,
     val detectedCountdownMinutes: Int,
+    val repeatRule: RepeatRule = RepeatRule.NONE,
+    val repeatRrule: String = "",
     val status: BridgeStatus,
     val handledAt: Long,
 )
@@ -125,7 +129,7 @@ data class AppSettings(
     val snooze1Minutes: Int = 5,
     val snooze2Minutes: Int = 30,
     val calendarBridgeEnabled: Boolean = true,
-    val calendarMaxSpanMinutes: Int = 15,
+    val calendarMaxSpanMinutes: Int = 60,
     val calendarIncludeAllDay: Boolean = false,
     val calendarAllowedIds: Set<Long> = emptySet(),
     val calendarCountdownMaxLeadMinutes: Int = 60,

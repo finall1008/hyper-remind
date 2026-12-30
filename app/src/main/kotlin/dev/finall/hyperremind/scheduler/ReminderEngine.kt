@@ -92,7 +92,12 @@ class ReminderEngine(
     fun completeReminder(id: Long, nowMs: Long = System.currentTimeMillis()): Unit = synchronized(lock) {
         val item = repository.getById(id) ?: return
         islandManager.cancelReminder(id)
-        val nextDue = ReminderScheduleCalculator.nextRepeatDueAt(item.dueAt, item.repeatRule, nowMs)
+        val nextDue = ReminderScheduleCalculator.nextRepeatDueAt(
+            currentDueAt = item.dueAt,
+            rule = item.repeatRule,
+            nowMs = nowMs,
+            repeatRrule = item.repeatRrule,
+        )
         if (nextDue != null) {
             repository.updateReminder(
                 item.copy(

@@ -26,6 +26,8 @@ class DurationParserTest {
         assertEquals(10L * 60_000L, DurationParser.computeEventSpanMillis(start, start + 600_000L, null))
         // Recurring event: dtEnd == null, duration == PT15M
         assertEquals(15L * 60_000L, DurationParser.computeEventSpanMillis(start, null, "PT15M"))
+        // Recurring event with both series dtEnd and per-instance duration -> prefers duration
+        assertEquals(3600_000L, DurationParser.computeEventSpanMillis(start, start + 365L * 86400_000L, "P3600S"))
         // Point event: both null
         assertEquals(0L, DurationParser.computeEventSpanMillis(start, null, null))
     }

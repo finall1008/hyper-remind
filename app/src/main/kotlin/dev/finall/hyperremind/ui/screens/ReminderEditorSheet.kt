@@ -36,6 +36,7 @@ import dev.finall.hyperremind.model.RepeatRule
 import dev.finall.hyperremind.ui.RemindAccent
 import dev.finall.hyperremind.ui.RemindOverdue
 import dev.finall.hyperremind.util.IslandTextSanitizer
+import dev.finall.hyperremind.util.RruleHelper
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -76,6 +77,7 @@ fun ReminderEditorSheet(
     var countdownEnabled by remember { mutableStateOf(false) }
     var countdownMinutes by remember { mutableIntStateOf(5) }
     var repeatRule by remember { mutableStateOf(RepeatRule.NONE) }
+    var repeatRrule by remember { mutableStateOf("") }
 
     LaunchedEffect(visible, editing?.id) {
         if (visible) {
@@ -87,6 +89,7 @@ fun ReminderEditorSheet(
                 countdownEnabled = editing.countdownLeadMinutes > 0
                 countdownMinutes = if (editing.countdownLeadMinutes > 0) editing.countdownLeadMinutes else 5
                 repeatRule = editing.repeatRule
+                repeatRrule = editing.repeatRrule
             } else {
                 titleState.setTextAndPlaceCursorAtEnd("")
                 shortTitleState.setTextAndPlaceCursorAtEnd("")
@@ -96,6 +99,7 @@ fun ReminderEditorSheet(
                 countdownEnabled = settings.defaultCountdownLeadMinutes > 0
                 countdownMinutes = settings.defaultCountdownLeadMinutes.takeIf { it > 0 } ?: 5
                 repeatRule = RepeatRule.NONE
+                repeatRrule = ""
             }
         }
     }
@@ -169,6 +173,7 @@ fun ReminderEditorSheet(
                             dueAt = dueAt,
                             countdownLeadMinutes = if (countdownEnabled) countdownMinutes else 0,
                             repeatRule = repeatRule,
+                            repeatRrule = repeatRrule,
                         ),
                     )
                     onDismiss()
@@ -238,11 +243,25 @@ fun ReminderEditorSheet(
                         onSelected = { idx -> countdownMinutes = COUNTDOWN_PRESETS[idx] },
                     )
                 }
+                val customRepeatLabel = RruleHelper.formatLabel(repeatRule, repeatRrule)
+                    .takeIf { repeatRrule.isNotBlank() && it != repeatRule.label }
+                val repeatOptions = if (customRepeatLabel != null) {
+                    RepeatRule.entries.map { it.label } + customRepeatLabel
+                } else {
+                    RepeatRule.entries.map { it.label }
+                }
+                val repeatSelectedIdx = if (customRepeatLabel != null) repeatOptions.lastIndex else repeatRule.ordinal
                 TeakSettingsDropdownRow(
                     title = "重复周期",
-                    options = RepeatRule.entries.map { it.label },
-                    selected = repeatRule.ordinal,
-                    onSelected = { idx -> repeatRule = RepeatRule.entries[idx] },
+                    description = if (customRepeatLabel != null) "来自日历自定义规则，重选将改用标准周期" else "",
+                    options = repeatOptions,
+                    selected = repeatSelectedIdx,
+                    onSelected = { idx ->
+                        if (idx < RepeatRule.entries.size) {
+                            repeatRule = RepeatRule.entries[idx]
+                            repeatRrule = ""
+                        }
+                    },
                 )
             }
 

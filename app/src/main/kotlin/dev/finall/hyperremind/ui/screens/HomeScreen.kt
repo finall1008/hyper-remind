@@ -44,6 +44,7 @@ import dev.finall.hyperremind.ui.RemindAccent
 import dev.finall.hyperremind.ui.RemindCountdown
 import dev.finall.hyperremind.ui.RemindOverdue
 import dev.finall.hyperremind.util.PermissionAudit
+import dev.finall.hyperremind.util.RruleHelper
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -318,6 +319,10 @@ private fun IslandActiveRow(
         title = item.title,
         summary = buildString {
             append(statusBadge)
+            if (item.repeatRule != RepeatRule.NONE) {
+                append(" · ")
+                append(RruleHelper.formatLabel(item.repeatRule, item.repeatRrule))
+            }
             if (item.source == ReminderSource.CALENDAR) append(" · 日历接管")
             if (item.note.isNotBlank()) append(" · ${item.note.take(24)}")
         },
@@ -451,7 +456,7 @@ private fun formatReminderMeta(item: ReminderItem, zone: ZoneId, today: LocalDat
     }
     return buildList {
         add(if (item.isSnoozed) "延后至 $timeLabel" else timeLabel)
-        if (item.repeatRule != RepeatRule.NONE) add(item.repeatRule.label)
+        if (item.repeatRule != RepeatRule.NONE) add(RruleHelper.formatLabel(item.repeatRule, item.repeatRrule))
         if (item.source == ReminderSource.CALENDAR) {
             add(if (item.sourceCalendarHadAlarm) "日历接管(原闹钟已静默)" else "日历接管")
         }

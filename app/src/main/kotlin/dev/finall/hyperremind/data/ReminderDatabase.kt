@@ -24,6 +24,7 @@ class ReminderDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
                 countdown_lead_minutes INTEGER NOT NULL DEFAULT 0,
                 countdown_dismissed INTEGER NOT NULL DEFAULT 0,
                 repeat_rule TEXT NOT NULL DEFAULT 'NONE',
+                repeat_rrule TEXT NOT NULL DEFAULT '',
                 state TEXT NOT NULL DEFAULT 'SCHEDULED',
                 source TEXT NOT NULL DEFAULT 'MANUAL',
                 source_calendar_event_id INTEGER,
@@ -53,6 +54,8 @@ class ReminderDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
                 original_reminders_json TEXT NOT NULL DEFAULT '[]',
                 had_alarm INTEGER NOT NULL DEFAULT 0,
                 detected_countdown_minutes INTEGER NOT NULL DEFAULT 0,
+                repeat_rule TEXT NOT NULL DEFAULT 'NONE',
+                repeat_rrule TEXT NOT NULL DEFAULT '',
                 status TEXT NOT NULL DEFAULT 'IMPORTED',
                 handled_at INTEGER NOT NULL
             )
@@ -61,10 +64,16 @@ class ReminderDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
         db.execSQL("CREATE INDEX idx_bridge_handled ON calendar_bridge_log(handled_at DESC)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE reminders ADD COLUMN repeat_rrule TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE calendar_bridge_log ADD COLUMN repeat_rule TEXT NOT NULL DEFAULT 'NONE'")
+            db.execSQL("ALTER TABLE calendar_bridge_log ADD COLUMN repeat_rrule TEXT NOT NULL DEFAULT ''")
+        }
+    }
 
     companion object {
         private const val DB_NAME = "hyper_remind.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
     }
 }

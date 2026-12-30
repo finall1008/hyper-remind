@@ -122,6 +122,8 @@ class ReminderRepository(private val dbHelper: ReminderDatabase) {
             put("original_reminders_json", json.encodeToString(record.originalReminders))
             put("had_alarm", if (record.hadAlarm) 1 else 0)
             put("detected_countdown_minutes", record.detectedCountdownMinutes)
+            put("repeat_rule", record.repeatRule.name)
+            put("repeat_rrule", record.repeatRrule)
             put("status", record.status.name)
             put("handled_at", record.handledAt)
         }
@@ -177,6 +179,7 @@ class ReminderRepository(private val dbHelper: ReminderDatabase) {
         put("countdown_lead_minutes", item.countdownLeadMinutes)
         put("countdown_dismissed", if (item.countdownDismissedForCycle) 1 else 0)
         put("repeat_rule", item.repeatRule.name)
+        put("repeat_rrule", item.repeatRrule)
         put("state", item.state.name)
         put("source", item.source.name)
         if (item.sourceCalendarEventId != null) {
@@ -207,6 +210,7 @@ class ReminderRepository(private val dbHelper: ReminderDatabase) {
             countdownDismissedForCycle = c.getInt(c.getColumnIndexOrThrow("countdown_dismissed")) != 0,
             repeatRule = runCatching { RepeatRule.valueOf(c.getString(c.getColumnIndexOrThrow("repeat_rule"))) }
                 .getOrDefault(RepeatRule.NONE),
+            repeatRrule = c.getColumnIndex("repeat_rrule").let { idx -> if (idx >= 0) c.getString(idx).orEmpty() else "" },
             state = runCatching { ReminderState.valueOf(c.getString(c.getColumnIndexOrThrow("state"))) }
                 .getOrDefault(ReminderState.SCHEDULED),
             source = runCatching { ReminderSource.valueOf(c.getString(c.getColumnIndexOrThrow("source"))) }
@@ -238,6 +242,14 @@ class ReminderRepository(private val dbHelper: ReminderDatabase) {
             originalReminders = specs,
             hadAlarm = c.getInt(c.getColumnIndexOrThrow("had_alarm")) != 0,
             detectedCountdownMinutes = c.getInt(c.getColumnIndexOrThrow("detected_countdown_minutes")),
+            repeatRule = c.getColumnIndex("repeat_rule").let { idx ->
+                if (idx >= 0) {
+                    runCatching { RepeatRule.valueOf(c.getString(idx)) }.getOrDefault(RepeatRule.NONE)
+                } else {
+                    RepeatRule.NONE
+                }
+            },
+            repeatRrule = c.getColumnIndex("repeat_rrule").let { idx -> if (idx >= 0) c.getString(idx).orEmpty() else "" },
             status = runCatching { BridgeStatus.valueOf(c.getString(c.getColumnIndexOrThrow("status"))) }
                 .getOrDefault(BridgeStatus.IMPORTED),
             handledAt = c.getLong(c.getColumnIndexOrThrow("handled_at")),
