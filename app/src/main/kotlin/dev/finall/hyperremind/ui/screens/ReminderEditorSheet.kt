@@ -1,7 +1,5 @@
 package dev.finall.hyperremind.ui.screens
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +19,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aritxonly.teak.common.modal.MiuixBottomSheet
@@ -35,12 +32,12 @@ import dev.finall.hyperremind.model.ReminderItem
 import dev.finall.hyperremind.model.RepeatRule
 import dev.finall.hyperremind.ui.RemindAccent
 import dev.finall.hyperremind.ui.RemindOverdue
+import dev.finall.hyperremind.ui.components.DateTimePickerHelper
+import dev.finall.hyperremind.ui.components.HyperDateTimePickerDialog
 import dev.finall.hyperremind.util.IslandTextSanitizer
 import dev.finall.hyperremind.util.RruleHelper
-import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -54,7 +51,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val COUNTDOWN_PRESETS = listOf(5, 10, 15, 30, 60)
 private val QUICK_TIME_LABELS = listOf("5 分钟后", "15 分钟后", "30 分钟后", "1 小时后", "今晚 21:00", "明天 09:00")
-private val SHEET_TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
 @Composable
 fun ReminderEditorSheet(
@@ -65,7 +61,6 @@ fun ReminderEditorSheet(
     onSave: (ReminderItem) -> Unit,
     onDelete: (Long) -> Unit,
 ) {
-    val context = LocalContext.current
     val zone = ZoneId.systemDefault()
     val colors = MiuixTheme.colorScheme
 
@@ -73,6 +68,7 @@ fun ReminderEditorSheet(
     val shortTitleState = rememberTextFieldState("")
     val noteState = rememberTextFieldState("")
     var dueAt by remember { mutableLongStateOf(System.currentTimeMillis() + 15L * 60_000L) }
+    var showDateTimePicker by remember { mutableStateOf(false) }
     var quickTimeIdx by remember { mutableIntStateOf(1) }
     var countdownEnabled by remember { mutableStateOf(false) }
     var countdownMinutes by remember { mutableIntStateOf(5) }
@@ -80,6 +76,7 @@ fun ReminderEditorSheet(
     var repeatRrule by remember { mutableStateOf("") }
 
     LaunchedEffect(visible, editing?.id) {
+        showDateTimePicker = false
         if (visible) {
             if (editing != null) {
                 titleState.setTextAndPlaceCursorAtEnd(editing.title)
@@ -104,29 +101,16 @@ fun ReminderEditorSheet(
         }
     }
 
-    fun openDateTimePicker() {
-        val current = Instant.ofEpochMilli(dueAt).atZone(zone).toLocalDateTime()
-        DatePickerDialog(
-            context,
-            { _, year, month, day ->
-                TimePickerDialog(
-                    context,
-                    { _, hour, minute ->
-                        dueAt = LocalDateTime.of(year, month + 1, day, hour, minute)
-                            .atZone(zone)
-                            .toInstant()
-                            .toEpochMilli()
-                    },
-                    current.hour,
-                    current.minute,
-                    true,
-                ).show()
-            },
-            current.year,
-            current.monthValue - 1,
-            current.dayOfMonth,
-        ).show()
-    }
+    HyperDateTimePickerDialog(
+        visible = visible && showDateTimePicker,
+        initialEpochMillis = dueAt,
+        zone = zone,
+        onDismiss = { showDateTimePicker = false },
+        onConfirm = { picked ->
+            dueAt = picked
+            showDateTimePicker = false
+        },
+    )
 
     fun applyQuickTime(idx: Int) {
         quickTimeIdx = idx
@@ -184,7 +168,7 @@ fun ReminderEditorSheet(
         },
     ) { innerPadding ->
         val scrollState = rememberScrollState()
-        val dueFormatted = Instant.ofEpochMilli(dueAt).atZone(zone).format(SHEET_TIME_FMT)
+        val dueFormatted = DateTimePickerHelper.formatEditorDisplay(dueAt, zone)
         val pillPreview = IslandTextSanitizer.formatCollapsedTitle(
             titleState.text.toString().ifBlank { "提醒事项" },
             shortTitleState.text.toString(),
@@ -214,7 +198,7 @@ fun ReminderEditorSheet(
                             color = colors.onSurfaceVariantActions,
                         )
                     },
-                    onClick = ::openDateTimePicker,
+                    onClick = { showDateTimePicker = true },
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 TeakSettingsDropdownRow(
