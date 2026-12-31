@@ -33,6 +33,34 @@ jobs:
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "RELEASE_TAG=v$version" >> "$GITHUB_ENV"
+      - name: Extract release notes
+        run: |
+          python3 - "$VERSION" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          version = sys.argv[1]
+          text = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          heading_re = re.compile(r"^##\s+.*$", re.MULTILINE)
+          matches = list(heading_re.finditer(text))
+          version_re = re.compile(rf"(?<![0-9A-Za-z.-])v?{re.escape(version)}(?![0-9A-Za-z.-])")
+
+          section = None
+          for i, m in enumerate(matches):
+              if version_re.search(m.group(0)):
+                  end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+                  section = text[m.start():end].strip() + "\n"
+                  break
+
+          if not section:
+              sys.exit(f"Could not find release notes section for version {version} in CHANGELOG.md")
+
+          out = Path("dist/RELEASE_NOTES.md")
+          out.parent.mkdir(parents=True, exist_ok=True)
+          out.write_text(section, encoding="utf-8")
+          print(section)
+          PY
       - name: Install Android SDK packages
         run: |
           set -euo pipefail
@@ -74,7 +102,7 @@ jobs:
           tag_name: ${{ env.RELEASE_TAG }}
           target_commitish: ${{ github.sha }}
           name: 岛记 HyperRemind ${{ env.VERSION }}
-          body_path: CHANGELOG.md
+          body_path: dist/RELEASE_NOTES.md
           make_latest: true
           fail_on_unmatched_files: true
           files: |
